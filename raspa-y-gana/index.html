@@ -29,11 +29,18 @@ window.RG_CONFIG = {
 
   colores: { fondo: "#19ADB1", naranja: "#FA6A02", gris: "#5f6368", premioFondo: "#FFF8EC" },
 
+  // Mensaje cuando el resultado es 0 % (sin descuento)
+  sinPremio: {
+    tarjeta: "¡Sigue<br>intentando!",
+    titulo: "¡Sigue intentando!",
+    texto: "Esta vez no salió descuento. ¡Gracias por participar!"
+  },
+
   // Porcentaje que hay que raspar para revelar todo (0 a 1)
   umbralRaspado: 0.5,
 
   // Solo para MODO DEMO. En producción los premios se editan en la hoja "Premios".
-  premiosDemo: [ { valor: 5, peso: 80 }, { valor: 10, peso: 20 } ],
+  premiosDemo: [ { valor: 5, peso: 30 }, { valor: 0, peso: 70 } ],
 
   // Tarjeta: imagen y zona gris donde se raspa (en píxeles de la imagen).
   // Si cambias la imagen, actualiza estas medidas.
@@ -85,6 +92,7 @@ window.RG_CONFIG = {
   }
   .prize .pct{font-family:"Baloo 2",Poppins,sans-serif; font-weight:800; font-size:14cqw; line-height:.85; letter-spacing:-.02em}
   .prize .pct small{font-size:.5em}
+  .prize .pct.miss{font-size:9.5cqw; line-height:.95; color:var(--grey)}
   .prize .lbl{font-weight:700; color:var(--grey); font-size:3cqw; letter-spacing:.12em; text-transform:uppercase; margin-top:1cqw}
   .scratch{touch-action:none; cursor:grab}
   .scratch.locked{cursor:pointer}
@@ -157,7 +165,7 @@ window.RG_CONFIG = {
 
     <div class="card" id="card">
       <img class="art" id="art" alt="Raspa y gana">
-      <div class="prize" id="prize"><div class="pct" id="pct">10<small>%</small></div><div class="lbl">de descuento</div></div>
+      <div class="prize" id="prize"><div class="pct" id="pct">10<small>%</small></div><div class="lbl" id="lbl">de descuento</div></div>
       <canvas class="scratch locked" id="scratch" aria-label="Zona para raspar"></canvas>
       <img class="over" id="over" alt="">
       <div class="lock" id="lock">🔒 Llena tus datos para raspar</div>
@@ -261,7 +269,13 @@ window.RG_CONFIG = {
   // ---------- Estado de la participación ----------
   let current = null; // {nombre, valor, codigo, fecha, repetido}
 
-  function setPrize(valor){ $("pct").innerHTML = `${valor}<small>%</small>`; prize.style.visibility = "visible"; }
+  function setPrize(valor){
+    const gana = Number(valor) > 0;
+    $("pct").classList.toggle("miss", !gana);
+    $("pct").innerHTML = gana ? `${valor}<small>%</small>` : C.sinPremio.tarjeta;
+    $("lbl").style.display = gana ? "" : "none";
+    prize.style.visibility = "visible";
+  }
 
   function enableScratch(){
     scratchEnabled = true; cv.classList.remove("locked"); lock.classList.add("hide");
@@ -273,7 +287,8 @@ window.RG_CONFIG = {
   function reveal(celebrate){
     if (revealed) return; revealed = true;
     cv.classList.add("done"); lock.classList.add("hide");
-    if (celebrate) confetti();
+    if (celebrate && current && Number(current.valor) > 0) confetti();
+    else if (navigator.vibrate) navigator.vibrate(15);
     showResult();
   }
 
@@ -282,6 +297,14 @@ window.RG_CONFIG = {
     $("form").classList.add("hidden"); $("steps").classList.add("hidden"); $("card").classList.add("big");
     const el = $("result"); el.classList.remove("hidden");
     const fecha = r.fecha ? new Date(r.fecha) : new Date();
+    if (!(Number(r.valor) > 0)) {
+      el.innerHTML = `
+        ${r.repetido ? `<p class="small">Este número ya participó el ${fecha.toLocaleDateString("es-CO",{day:"numeric",month:"long"})}.</p>` : ""}
+        <div class="big">${esc(C.sinPremio.titulo)}</div>
+        <p class="small">${esc(C.sinPremio.texto)}</p>`;
+      $("legal").classList.remove("hidden");
+      return;
+    }
     el.innerHTML = `
       ${r.repetido ? `<p class="small">Este número ya participó el ${fecha.toLocaleDateString("es-CO",{day:"numeric",month:"long"})}. Este es su premio:</p>` : ""}
       <div class="big">¡${esc(r.nombre)}, ganaste ${r.valor}%!</div>
